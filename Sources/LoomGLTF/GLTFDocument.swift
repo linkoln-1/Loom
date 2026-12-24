@@ -31,10 +31,17 @@ struct GLTFJointEntry {
 }
 
 struct GLTFDocument {
-    struct TextureKey: Hashable {
+    struct TextureSource: Hashable {
         let image: Int
+        let basis: Bool
+    }
+
+    struct TextureKey: Hashable {
+        let source: TextureSource
         let keepsAlpha: Bool
     }
+
+    private let basisRequired: Bool
 
     let json: JObject
     let options: GLTFImportOptions
@@ -57,13 +64,14 @@ struct GLTFDocument {
     var textures: [ModelPreviewPayload.Texture] = []
     var textureForImage: [TextureKey: Int32] = [:]
     private var baseColorUV: [Int: GLTFTextureCoordinates] = [:]
-    private var metalRoughAverages: [Int: (Float, Float)] = [:]
+    private var metalRoughAverages: [TextureSource: (Float, Float)] = [:]
     var textureBytes = 0
     var vertexTotal = 0
     var triangleTotal = 0
 
     init(_ container: GLTFContainer, options: GLTFImportOptions) throws {
         json = container.json
+        basisRequired = J.requires(container.json, ["KHR_texture_basisu"])
         self.options = options
         limits = options.limits
         store = try GLTFStore(json: container.json, bin: container.bin, options: options)
@@ -558,11 +566,37 @@ struct GLTFDocument {
         return ModelPreviewPayload.Material(color: color, metalness: metal, roughness: rough, texture: texture, lighting: unlit ? .constant : .physicallyBased, isDoubleSided: J.bool(m["doubleSided"]) ?? false, name: name)
     }
 
-    private func imageIndex(forTexture ti: Int) -> Int? {
-        let t = texturesJSON[ti]
-        if let s = J.index(t["source"]), s < imagesJSON.count { return s }
-        if let ext = J.object(t["extensions"]), let webp = J.object(ext["EXT_texture_webp"]), let s = J.index(webp["source"]), s < imagesJSON.count { return s }
-        return nil
+    private func sources(forTexture ti: Int) throws -> [TextureSource] {
+        let texture = texturesJSON[ti]
+        let extensions = J.object(texture["extensions"])
+        var sources: [TextureSource] = []
+        if let basis = extensions?["KHR_texture_basisu"] {
+            if let image = J.index(J.object(basis)?["source"]), image < imagesJSON.count {
+                sources.append(TextureSource(image: image, basis: true))
+                if basisRequired { return sources }
+            } else if basisRequired {
+                throw GLTFError.malformed("texture \(ti) has no valid KHR_texture_basisu source")
+            }
+        }
+        if let image = J.index(texture["source"]), image < imagesJSON.count {
+            sources.append(TextureSource(image: image, basis: false))
+        } else if let image = J.index(J.object(extensions?["EXT_texture_webp"])?["source"]), image < imagesJSON.count {
+            sources.append(TextureSource(image: image, basis: false))
+        }
+        return sources
+    }
+
+    private func picture(_ source: TextureSource, maxDimension: Int, keepsAlpha: Bool) throws -> ModelPreviewPayload.Texture? {
+        let data = try imageData(source.image)
+        if source.basis {
+            if let data, let image = GLTFKTX2.rgba(data, maxSourcePixels: options.maxSourceImagePixels, maxDimension: maxDimension, keepsAlpha: keepsAlpha) {
+                return ModelPreviewPayload.Texture(width: image.width, height: image.height, pixels: Data(image.pixels))
+            }
+            if basisRequired { throw GLTFError.unsupported("cannot decode required KHR_texture_basisu image \(source.image)") }
+            return nil
+        }
+        guard let data else { return nil }
+        return GLTFImages.rgba(data, maxDimension: maxDimension, maxSourcePixels: options.maxSourceImagePixels, keepsAlpha: keepsAlpha)
     }
 
     private func imageData(_ ii: Int) throws -> Data? {
@@ -583,13 +617,20 @@ struct GLTFDocument {
     }
 
     private mutating func loadTexture(_ ti: Int, keepsAlpha: Bool) throws -> Int32 {
-        guard let ii = imageIndex(forTexture: ti) else { return -1 }
-        let key = TextureKey(image: ii, keepsAlpha: keepsAlpha)
+        for source in try sources(forTexture: ti) {
+            let index = try loadTexture(source, keepsAlpha: keepsAlpha)
+            if index >= 0 { return index }
+        }
+        return -1
+    }
+
+    private mutating func loadTexture(_ source: TextureSource, keepsAlpha: Bool) throws -> Int32 {
+        let key = TextureKey(source: source, keepsAlpha: keepsAlpha)
         if let found = textureForImage[key] { return found }
         textureForImage[key] = -1
-        let sibling = textureForImage[TextureKey(image: ii, keepsAlpha: !keepsAlpha)] ?? -1
-        guard sibling >= 0 || textures.count < limits.maxTextures, let data = try imageData(ii),
-              let decoded = GLTFImages.rgba(data, maxDimension: limits.maxTextureDimension, maxSourcePixels: options.maxSourceImagePixels, keepsAlpha: keepsAlpha) else { return -1 }
+        let sibling = textureForImage[TextureKey(source: source, keepsAlpha: !keepsAlpha)] ?? -1
+        guard sibling >= 0 || textures.count < limits.maxTextures,
+              let decoded = try picture(source, maxDimension: limits.maxTextureDimension, keepsAlpha: keepsAlpha) else { return -1 }
         if sibling >= 0, textures[Int(sibling)] == decoded {
             textureForImage[key] = sibling
             return sibling
@@ -603,10 +644,15 @@ struct GLTFDocument {
     }
 
     private mutating func averageMetalRough(_ ti: Int) throws -> (Float, Float)? {
-        guard let ii = imageIndex(forTexture: ti) else { return nil }
-        if let cached = metalRoughAverages[ii] { return cached }
-        guard let data = try imageData(ii),
-              let small = GLTFImages.rgba(data, maxDimension: 32, maxSourcePixels: options.maxSourceImagePixels, keepsAlpha: false) else { return nil }
+        for source in try sources(forTexture: ti) {
+            if let averages = try averageMetalRough(source) { return averages }
+        }
+        return nil
+    }
+
+    private mutating func averageMetalRough(_ source: TextureSource) throws -> (Float, Float)? {
+        if let cached = metalRoughAverages[source] { return cached }
+        guard let small = try picture(source, maxDimension: 32, keepsAlpha: false) else { return nil }
         var g: Float = 0, b: Float = 0
         guard (1...32).contains(small.width), (1...32).contains(small.height) else { return nil }
         let pixels = small.width * small.height
@@ -617,9 +663,9 @@ struct GLTFDocument {
         }
         let scale = 1 / (255 * Float(max(1, pixels)))
         let averages = (g * scale, b * scale)
-        let image = imagesJSON[ii]
+        let image = imagesJSON[source.image]
         if options.resolveURI == nil || image["bufferView"] != nil || J.string(image["uri"])?.hasPrefix("data:") == true {
-            metalRoughAverages[ii] = averages
+            metalRoughAverages[source] = averages
         }
         return averages
     }
