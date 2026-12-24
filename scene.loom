@@ -1,0 +1,3 @@
+Scene3D(camera: .ortho(size: 1.68, position: [0, 0, 10], target: [0, 0, 0]), background: "#172533") {
+    Model("sample").material(.unlit("#ffffff"))
+}.frame(width: 480, height: 336)
