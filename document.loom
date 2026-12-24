@@ -1,0 +1,38 @@
+ZStack {
+    Rect().fill("#f2f5f9").fillWidth().fillHeight()
+    ZStack {
+        Rect().fill("#ffffff").frame(width: 320, height: 142).cornerRadius(18)
+        VStack(spacing: 12, alignment: .leading) {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle().fill("#2684ed").frame(width: 44, height: 44)
+                    Text("L").font(size: 23, weight: .bold).color("#ffffff")
+                }
+                VStack(spacing: 1, alignment: .leading) {
+                    Text("Loom Desktop").font(size: 17, weight: .bold).color("#182434")
+                    Text("Weekly activity").font(size: 14).color("#637383")
+                }
+            }
+            HStack(spacing: 6, alignment: .bottom) {
+                Rect().fill("#8cd9ca").frame(width: 10, height: 14).cornerRadius(4)
+                Rect().fill("#8cd9ca").frame(width: 10, height: 30).cornerRadius(4)
+                Rect().fill("#8cd9ca").frame(width: 10, height: 24).cornerRadius(4)
+                Rect().fill("#8cd9ca").frame(width: 10, height: 36).cornerRadius(4)
+                Rect().fill("#8cd9ca").frame(width: 10, height: 16).cornerRadius(4)
+                Rect().fill("#8cd9ca").frame(width: 10, height: 10).cornerRadius(4)
+                Rect().fill("#6fb8fd").frame(width: 10, height: 24).cornerRadius(4)
+                Rect().fill("#6fb8fd").frame(width: 10, height: 28).cornerRadius(4)
+                Rect().fill("#6fb8fd").frame(width: 10, height: 35).cornerRadius(4)
+                Rect().fill("#6fb8fd").frame(width: 10, height: 17).cornerRadius(4)
+                Rect().fill("#6fb8fd").frame(width: 10, height: 29).cornerRadius(4)
+                Rect().fill("#6fb8fd").frame(width: 10, height: 36).cornerRadius(4)
+                Rect().fill("#2684ed").frame(width: 10, height: 45).cornerRadius(4)
+                Rect().fill("#2684ed").frame(width: 10, height: 30).cornerRadius(4)
+                Rect().fill("#2684ed").frame(width: 10, height: 23).cornerRadius(4)
+                Rect().fill("#2684ed").frame(width: 10, height: 27).cornerRadius(4)
+                Rect().fill("#2684ed").frame(width: 10, height: 32).cornerRadius(4)
+                Rect().fill("#2684ed").frame(width: 10, height: 42).cornerRadius(4)
+            }
+        }
+    }.frame(width: 320, height: 142)
+}.fillWidth().fillHeight()
