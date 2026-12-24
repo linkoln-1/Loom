@@ -1,0 +1,8 @@
+Scene3D(camera: .ortho(size: 4.7, position: [3.6, 3.7, 9], target: [0, 0.8, 0]), background: "#111c2e") {
+    Light(.ambient, intensity: 0.82)
+    Light(.directional, intensity: 0.77, direction: [-0.3, -0.9, -0.55])
+    Mesh(.box).size([6.9, 0.14, 3.4]).position([0, -0.07, 0]).material(.lambert("#263b57"))
+    Mesh(.box).size([1.8, 1.6, 1.8]).position([-2.05, 0.8, 0]).material(.glyphs("#ff9770", alphabet: "#+*=", weight: "bold", scale: 1.6, fill: 0.2, grain: 0.25))
+    Mesh(.sphere).size([1.9, 1.9, 1.9]).position([0, 0.95, 0]).material(.glyphs("#61eace", alphabet: "o+~", scale: 1.6, fill: 0.18, weight: "heavy"))
+    Mesh(.box).size([1.65, 2.55, 1.45]).position([2.03, 1.275, 0]).material(.glyphs("#e0d1ff", alphabet: "◇/×", scale: 2.5, weight: "bold", cutout: 0.32))
+}.frame(width: 760, height: 440)
